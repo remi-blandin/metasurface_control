@@ -102,11 +102,16 @@ class metasurface:
             if not isinstance(configs[0], (list, np.ndarray)):
                 configs = [np.array(configs)]
             
-        else:
-            if isinstance(configs, np.ndarray) and configs.shape == (96,):
+        elif isinstance(configs, np.ndarray):
+            # if it is an array containing just one configuration
+            if  configs.shape == (self.nb_cells,):
                 configs = [configs]
-            else:
-                raise ValueError("Invalid format for configs")
+            elif configs.ndim == 2 and configs.shape[0] == self.nb_cells:
+                configs = configs.T.tolist()
+            elif configs.ndim == 2  and configs.shape[1] == self.nb_cells:
+                configs = configs.tolist()
+        else:
+            raise ValueError("Invalid format for configs")
                 
         return configs
 

@@ -279,12 +279,31 @@ class usrp:
         n_act = len(signal_act)
         breakpoints = breakpoints - start - 1
         
+        dist_edge = 4
         edges = [0] + breakpoints
         steps = []
+        end_phase_prev_seg = np.angle(signal_act[edges[1]-dist_edge])
+        phase_prev_seg = end_phase_prev_seg
         for a, b in zip(edges[:-1], edges[1:]):
             seg = signal_act[a:b]
-            steps.append({"start": a, "end": b, "mean": np.median(seg), 
-            "std": np.real(seg).std() + 1j * np.imag(seg).std(), "n": len(seg)})
+            
+            # track phase
+            phase_start = np.angle(seg[dist_edge])
+            phase_end = np.angle(seg[-dist_edge])
+            # d_phase_step = phase_end - phase_start
+            d_phase_change = phase_start - end_phase_prev_seg
+            
+            amp_start = np.abs(seg[dist_edge])
+            
+            # compensate phase drift
+            med_seg =amp_start * np.exp(1j * (phase_prev_seg + d_phase_change))
+            end_phase_prev_seg = phase_end
+            phase_prev_seg = phase_prev_seg + d_phase_change
+            
+            steps.append({"start": a, "end": b, "mean": med_seg, 
+            "std": np.real(seg).std() + 1j * np.imag(seg).std(), 
+            "n": len(seg), "phase_start": np.angle(seg[dist_edge]),
+             "phase_end": np.angle(seg[-dist_edge])})
 
         mean_line = np.zeros(n_act, dtype = np.complex64)
         for s in steps:

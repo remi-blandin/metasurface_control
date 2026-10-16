@@ -196,8 +196,8 @@ class usrp:
             
 #- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - #
 
-    def extract_steps(self, signal, window=10, var_threshold_factor=10.0, margin=30,
-        nb_steps = 8, plot=False, print_summary=False):
+    def extract_steps(self, signal, window=10, var_threshold_factor=None, margin=30,
+        nb_steps = 1024, plot=False, print_summary=False, nb_div_samp = 260):
     
         """
         Automatically locate the region of a signal that contains steps,
@@ -245,10 +245,77 @@ class usrp:
         # (avoids being biased by the active region)
         baseline_var = np.percentile(roll_var, 20)
 
-        threshold = baseline_var * var_threshold_factor
+
+        
         
         # -- Identify the steps ---------------------------------------------
         
+        if var_threshold_factor is None:
+        
+            nb_success_list = []
+            max_success = 0
+            factor_max_success = 0
+            median_diff_list = []
+            factor = 1.
+            median_diff = np.nan
+            prev_factor = 1.
+            factor_list = [prev_factor]
+            prev_median_diff = np.nan
+            
+            
+            for it in range(20):
+                
+                prev_median_diff = median_diff
+                
+                
+                threshold = baseline_var * factor
+                
+                breakpoints, properties = find_peaks(
+                    roll_var,
+                    height=threshold,      # only peaks above threshold
+                    distance=25,           # minimum spacing between peaks (samples)
+                    prominence=threshold,  # ensures peaks are genuinely local maxima
+                )
+                
+                size_steps = np.diff(breakpoints)
+                idx_long = np.where(size_steps > nb_div_samp)
+                idx_long = idx_long[0]
+                diff_idx_long = np.diff(idx_long)
+                nb_success = np.sum(diff_idx_long == nb_steps)
+                if nb_success > max_success:
+                    max_success = nb_success
+                    factor_max_success = factor
+                nb_success_list.append(nb_success)
+                median_diff = np.median(diff_idx_long)
+                median_diff_list.append(median_diff)
+                prev_factor = factor_list[-1]
+                factor_list.append(factor)
+                
+    
+                # factor = factor + 1.
+                if np.isnan(median_diff) or np.isnan(prev_median_diff) or \
+                    prev_median_diff == median_diff:
+                    factor = factor + 0.75 + np.random.rand()/2
+                else:
+                    factor = prev_factor + (nb_steps - prev_median_diff) * \
+                        (factor - prev_factor) / (median_diff - prev_median_diff)
+                        
+            threshold = baseline_var * factor_max_success
+            # print(f'{factor_max_success=}')
+                
+            # fig, axs = plt.subplots(3)
+            # axs[0].plot(nb_success_list, '.')
+            # axs[0].set_title('Nb success')
+            # axs[1].plot(nb_steps - np.array(median_diff_list), '.')
+            # axs[1].set_title('Target - median difference')
+            # axs[2].plot(factor_list, '.')
+            # axs[2].set_title('Threshold factors')
+            # plt.show()
+            
+        else:
+            
+            threshold = baseline_var * var_threshold_factor
+            
         breakpoints, properties = find_peaks(
             roll_var,
             height=threshold,      # only peaks above threshold
